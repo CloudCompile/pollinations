@@ -1,5 +1,8 @@
 import { requireAccountPermission } from "@shared/auth/account-permissions.ts";
-import { validateCommunityEndpointUrl } from "@shared/community-endpoint-urls.ts";
+import {
+    assertPublicResolution,
+    validateCommunityEndpointUrl,
+} from "@shared/community-endpoint-urls.ts";
 import {
     type CommunityEndpointVisibility,
     communityModelId,
@@ -88,9 +91,11 @@ import {
 
 const ENDPOINT_PROBE_THROTTLE_SECONDS = 30;
 type Db = ReturnType<typeof drizzle<typeof schema>>;
-function validateInputEndpointUrl(value: string): string {
+async function validateInputEndpointUrl(value: string): Promise<string> {
     try {
-        return validateCommunityEndpointUrl(value);
+        const validated = validateCommunityEndpointUrl(value);
+        await assertPublicResolution(new URL(validated).hostname);
+        return validated;
     } catch (error) {
         throw new HTTPException(400, {
             message:
@@ -255,7 +260,7 @@ async function runEndpointTest(input: TestEndpointInput) {
     try {
         const endpointInput = {
             ...input,
-            baseUrl: validateInputEndpointUrl(
+            baseUrl: await validateInputEndpointUrl(
                 input.modality === "text" ? input.url : input.baseUrl,
             ),
         };
@@ -675,7 +680,7 @@ export const communityEndpointsRoutes = new Hono<Env & AuthEnv>()
                 pendingVisibility: queuesPublication ? "public" : null,
                 pendingAt: queuesPublication ? new Date() : null,
                 type: "endpoint_agent",
-                baseUrl: validateInputEndpointUrl(input.url),
+                baseUrl: await validateInputEndpointUrl(input.url),
                 upstreamModel: input.upstreamModel ?? input.name,
                 requiredSafetyFeatures: input.requiredSafetyFeatures,
                 payload: JSON.stringify(payload),
@@ -760,7 +765,7 @@ export const communityEndpointsRoutes = new Hono<Env & AuthEnv>()
                 description: input.description || null,
                 visibility: queuesPublication ? "private" : input.visibility,
                 type: "proxy",
-                baseUrl: validateInputEndpointUrl(
+                baseUrl: await validateInputEndpointUrl(
                     input.modality === "text" ? input.url : input.baseUrl,
                 ),
                 upstreamModel: input.upstreamModel ?? input.name,
@@ -1175,7 +1180,7 @@ export const communityEndpointsRoutes = new Hono<Env & AuthEnv>()
                     );
                 }
                 if (input.url !== undefined) {
-                    update.baseUrl = validateInputEndpointUrl(input.url);
+                    update.baseUrl = await validateInputEndpointUrl(input.url);
                 }
                 if (input.upstreamModel !== undefined) {
                     update.upstreamModel = input.upstreamModel;
@@ -1266,7 +1271,7 @@ export const communityEndpointsRoutes = new Hono<Env & AuthEnv>()
                 const api = input.api ?? base.api;
                 const url = input.url ?? input.baseUrl;
                 if (url !== undefined) {
-                    update.baseUrl = validateInputEndpointUrl(url);
+                    update.baseUrl = await validateInputEndpointUrl(url);
                 }
                 if (input.upstreamModel !== undefined) {
                     update.upstreamModel = input.upstreamModel;
