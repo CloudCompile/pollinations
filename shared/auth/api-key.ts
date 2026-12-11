@@ -550,17 +550,36 @@ async function authenticateSessionToken(
 ): Promise<ApiKeyAuthResult | null> {
     if (!env.BETTER_AUTH_SECRET) return null;
 
-    let userId: string;
+    let claims: Awaited<ReturnType<typeof verifySessionToken>>;
     try {
-        userId = await verifySessionToken(rawToken, env.BETTER_AUTH_SECRET);
+        claims = await verifySessionToken(rawToken, env.BETTER_AUTH_SECRET);
     } catch {
         return null;
     }
 
-    const user = await drizzle(env.DB)
+    const db = drizzle(env.DB);
+    // Signing out deletes the session, so a token minted from it stops working
+    // then rather than when its own expiry arrives.
+    const session = await db
+        .select({
+            userId: schema.session.userId,
+            expiresAt: schema.session.expiresAt,
+        })
+        .from(schema.session)
+        .where(eq(schema.session.id, claims.sessionId))
+        .get();
+    if (
+        !session ||
+        session.userId !== claims.userId ||
+        session.expiresAt <= new Date()
+    ) {
+        return null;
+    }
+
+    const user = await db
         .select()
         .from(schema.user)
-        .where(eq(schema.user.id, userId))
+        .where(eq(schema.user.id, claims.userId))
         .get();
     if (!user) return null;
 

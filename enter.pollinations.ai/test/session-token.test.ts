@@ -7,6 +7,7 @@ import {
 import { format } from "node:util";
 import { authenticateApiKeyRequest } from "@shared/auth/api-key.ts";
 import { signSessionToken } from "@shared/auth/session-token.ts";
+import { createTestSession } from "@shared/test/fixtures/index.ts";
 import { expect, vi } from "vitest";
 import worker from "../src/index.ts";
 import { mintAccountToken, test } from "./fixtures.ts";
@@ -102,17 +103,37 @@ test("session tokens are refused in the query string, expired, forged or for a b
     const expired = await signSessionToken({
         secret: env.BETTER_AUTH_SECRET,
         userId,
+        sessionId: await createTestSession(userId),
         now: Math.floor(Date.now() / 1000) - 3600,
     });
     expect((await profile(bearer(expired))).status).toBe(401);
 
-    const forged = await signSessionToken({ secret: "not-the-secret", userId });
+    const forged = await signSessionToken({
+        secret: "not-the-secret",
+        userId,
+        sessionId: await createTestSession(userId),
+    });
     expect((await profile(bearer(forged))).status).toBe(401);
 
     await env.DB.prepare("UPDATE user SET banned = 1 WHERE id = ?")
         .bind(userId)
         .run();
     expect((await profile(bearer(token))).status).toBe(403);
+});
+
+test("signing out ends the session token minted from that session", async ({
+    sessionToken,
+}) => {
+    const token = await mintAccountToken(sessionToken);
+    const profile = (headers: Record<string, string> = {}) =>
+        SELF.fetch(`${BASE}/api/account/profile`, { headers });
+
+    expect((await profile(bearer(token))).status).toBe(200);
+
+    // What sign-out does: the session row goes, and the token with it.
+    await env.DB.prepare("DELETE FROM session").run();
+
+    expect((await profile(bearer(token))).status).toBe(401);
 });
 
 test("a failed session lookup reports the D1 cause, never the session token", async ({

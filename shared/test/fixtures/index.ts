@@ -66,4 +66,8 @@ export const test = base.extend<SharedFixtures>({
     },
 });
 
-export { createTestApiKey, createTestUser } from "./api-keys.ts";
+export {
+    createTestApiKey,
+    createTestSession,
+    createTestUser,
+} from "./api-keys.ts";

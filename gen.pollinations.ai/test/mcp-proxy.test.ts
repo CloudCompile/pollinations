@@ -13,7 +13,11 @@ import {
     MCP_USAGE_HEADERS,
     type McpServerDefinition,
 } from "@shared/registry/mcp.ts";
-import { createTestApiKey, test } from "@shared/test/fixtures/index.ts";
+import {
+    createTestApiKey,
+    createTestSession,
+    test,
+} from "@shared/test/fixtures/index.ts";
 import {
     createFetchMock,
     teardownFetchMock,
@@ -107,6 +111,7 @@ test("requires a funded direct key and shares the code execution limit across an
     const session = await signSessionToken({
         secret: env.BETTER_AUTH_SECRET,
         userId: funded.userId,
+        sessionId: await createTestSession(funded.userId),
     });
     const agent = await signAgentRunToken({
         secret: env.BETTER_AUTH_SECRET,
@@ -879,6 +884,7 @@ test.for(["composio", "computer"])(
         const token = await signSessionToken({
             secret: env.BETTER_AUTH_SECRET,
             userId,
+            sessionId: await createTestSession(userId),
         });
         const response = await SELF.fetch(
             `https://gen.pollinations.ai/mcp/${serverId}`,

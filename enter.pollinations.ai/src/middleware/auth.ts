@@ -219,12 +219,12 @@ export const sessionTokenRateLimit = createMiddleware<Env & AuthEnv>(
             c.env.BETTER_AUTH_SECRET &&
             token?.startsWith(SESSION_TOKEN_PREFIX)
         ) {
-            const userId = await verifySessionToken(
+            const claims = await verifySessionToken(
                 token,
                 c.env.BETTER_AUTH_SECRET,
             ).catch(() => undefined);
-            if (userId) {
-                await limitAccount(c, userId);
+            if (claims) {
+                await limitAccount(c, claims.userId);
                 c.set("accountLimitChecked", true);
             }
         }
