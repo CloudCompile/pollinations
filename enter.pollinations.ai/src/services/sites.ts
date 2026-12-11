@@ -25,6 +25,32 @@ type SitesEnv = {
 
 export type SiteManifest = Record<string, { hash: string; size: number }>;
 
+/**
+ * Whether a published path is a plain absolute path: every segment named, with
+ * no `.`/`..` hop, no empty segment and no backslash. The asset API normalizes
+ * those itself, so one that reaches it names a different file than the manifest
+ * says; refusing them here keeps the manifest the authority.
+ */
+export function isPlainSitePath(path: string): boolean {
+    if (!path.startsWith("/") || path.endsWith("/")) return false;
+    if (path.includes("\\")) return false;
+    return path
+        .slice(1)
+        .split("/")
+        .every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
+/** The manifest path for a file sent inline, refused when it is not plain. */
+export function inlineSitePath(file: string): string {
+    const path = file.startsWith("/") ? file : `/${file}`;
+    if (!isPlainSitePath(path)) {
+        throw new HTTPException(400, {
+            message: `Invalid file path: ${file}`,
+        });
+    }
+    return path;
+}
+
 type UploadSession = { uploadUrl: string; jwt: string; buckets: string[][] };
 
 // A file sent inline, as Vercel's deployment API takes them.
@@ -136,7 +162,7 @@ export async function prepareInlineFiles(files: InlineSiteFile[]) {
             encoding === "base64" ? "base64" : "utf8",
         );
         const base64 = bytes.toString("base64");
-        const path = file.startsWith("/") ? file : `/${file}`;
+        const path = inlineSitePath(file);
         const extension = /\.([^./]+)$/.exec(path)?.[1] ?? "";
         const digest = await crypto.subtle.digest(
             "SHA-256",
