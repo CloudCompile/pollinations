@@ -168,10 +168,12 @@ async function fetchCommunityImageBytes(
         });
     }
     if (!response.ok) {
+        // The endpoint chose this URL, so its body is that host's content, not
+        // a diagnostics field: echoing it would hand the caller a read of any
+        // host the endpoint points at. The status is the actionable part.
         throw new UpstreamError(502, {
             message: `Endpoint image URL responded ${response.status}`,
             upstreamStatus: response.status,
-            responseBody: await response.text().catch(() => undefined),
             requestUrl: new URL(url),
         });
     }
@@ -203,10 +205,12 @@ async function fetchCommunityVideoBytes(
         });
     }
     if (!response.ok) {
+        // The endpoint chose this URL, so its body is that host's content, not
+        // a diagnostics field: echoing it would hand the caller a read of any
+        // host the endpoint points at. The status is the actionable part.
         throw new UpstreamError(502, {
             message: `Endpoint video URL responded ${response.status}`,
             upstreamStatus: response.status,
-            responseBody: await response.text().catch(() => undefined),
             requestUrl: new URL(url),
         });
     }

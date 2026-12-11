@@ -32,6 +32,49 @@ export class UserImageError extends UpstreamError {
 /** Max bytes we will read for a single user-supplied image: 20MB. */
 export const MAX_IMAGE_SIZE = 20 * 1024 * 1024;
 
+/**
+ * Image hosts redirect (a CDN moving, a signed URL bouncing), so following a
+ * hop is normal. Following it inside `fetch` is not: the policy check only ever
+ * sees the URL the caller gave us, so a redirect could point the request at a
+ * host that policy refuses, and the reply would then be forwarded to a model
+ * provider or back to the caller. Each hop is validated here instead.
+ */
+const MAX_IMAGE_REDIRECTS = 3;
+
+async function fetchThroughGuardedRedirects(
+    url: URL,
+    signal: AbortSignal | undefined,
+): Promise<Response> {
+    let current = url;
+    for (let hop = 0; hop <= MAX_IMAGE_REDIRECTS; hop += 1) {
+        const response = await fetch(current, {
+            redirect: "manual",
+            headers: { "User-Agent": "Pollinations/1.0" },
+            ...(signal && { signal }),
+        });
+        if (response.status < 300 || response.status >= 400) return response;
+        const location = response.headers.get("location");
+        if (!location) return response;
+        let next: URL;
+        try {
+            next = new URL(location, current);
+        } catch {
+            throw new UserImageError(
+                `Media URL ${url.toString()} redirects to an unparseable location.`,
+                "invalid_image_url",
+                url,
+                response.status,
+            );
+        }
+        current = assertAllowedImageUrl(next.toString());
+    }
+    throw new UserImageError(
+        `Media URL ${url.toString()} redirects more than ${MAX_IMAGE_REDIRECTS} times.`,
+        "invalid_image_url",
+        url,
+    );
+}
+
 /** Maps the shared user-media URL policy to the image API's error contract. */
 function assertAllowedImageUrl(value: string): URL {
     const validation = validateUserMediaUrl(value);
@@ -194,11 +237,14 @@ export async function fetchUserImage(
 
     let response: Response;
     try {
-        response = await fetch(url, {
-            ...(redirect && { redirect }),
-            headers: { "User-Agent": "Pollinations/1.0" },
-            ...(signal && { signal }),
-        });
+        response =
+            redirect === "manual"
+                ? await fetch(url, {
+                      redirect: "manual",
+                      headers: { "User-Agent": "Pollinations/1.0" },
+                      ...(signal && { signal }),
+                  })
+                : await fetchThroughGuardedRedirects(url, signal);
     } catch (thrown) {
         const error =
             thrown instanceof Error ? thrown : new Error(String(thrown));
