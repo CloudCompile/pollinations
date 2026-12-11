@@ -5,6 +5,7 @@ import {
     user as userTable,
 } from "@shared/db/better-auth.ts";
 import { site as siteTable } from "@shared/db/sites.ts";
+import { createTestSession } from "@shared/test/fixtures/index.ts";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { describe, expect } from "vitest";
@@ -220,6 +221,7 @@ describe("/api/account/sites", () => {
         const token = await signSessionToken({
             secret: env.BETTER_AUTH_SECRET,
             userId,
+            sessionId: await createTestSession(userId),
         });
 
         expect((await upload(token, "sixth-site")).status).toBe(200);

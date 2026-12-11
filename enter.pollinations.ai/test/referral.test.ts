@@ -4,6 +4,7 @@ import { signSessionToken } from "@shared/auth/session-token.ts";
 import * as schema from "@shared/db/better-auth.ts";
 import { session as sessionTable } from "@shared/db/better-auth.ts";
 import { TRACKED_REFERRAL_REFS } from "@shared/http/referral-refs.ts";
+import { createTestSession } from "@shared/test/fixtures/index.ts";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { expect } from "vitest";
@@ -185,6 +186,7 @@ test("an app login refers a new user to the app owner, except old or already ref
         const token = await signSessionToken({
             secret: env.BETTER_AUTH_SECRET,
             userId,
+            sessionId: await createTestSession(userId),
         });
         const response = await SELF.fetch(
             "http://localhost:3000/api/account/keys",

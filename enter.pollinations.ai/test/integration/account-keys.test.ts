@@ -6,6 +6,7 @@ import {
 import { signSessionToken } from "@shared/auth/session-token.ts";
 import { communityModelId } from "@shared/community-endpoints.ts";
 import * as schema from "@shared/db/better-auth.ts";
+import { createTestSession } from "@shared/test/fixtures/index.ts";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { describe, expect, vi } from "vitest";
@@ -166,6 +167,7 @@ describe("Account Key Management API", () => {
             const otherToken = await signSessionToken({
                 secret: env.BETTER_AUTH_SECRET,
                 userId: id,
+                sessionId: await createTestSession(id),
             });
             for (const token of [accountToken, otherToken]) {
                 const response = await SELF.fetch(

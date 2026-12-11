@@ -9,6 +9,7 @@ import {
 } from "../../auth/api-key-creation.ts";
 import {
     apikey as apiKeyTable,
+    session as sessionTable,
     user as userTable,
 } from "../../db/better-auth.ts";
 
@@ -93,4 +94,20 @@ export async function createTestApiKey(opts: CreateTestApiKeyOptions = {}) {
             testPollenBudget != null && { pollenBudget: testPollenBudget }),
         userId,
     };
+}
+
+/** A better-auth session row for a user, so a session token has one to name. */
+export async function createTestSession(userId: string): Promise<string> {
+    const id = `test-session-${crypto.randomUUID()}`;
+    await drizzle(env.DB)
+        .insert(sessionTable)
+        .values({
+            id,
+            token: crypto.randomUUID(),
+            userId,
+            expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            createdAt: new Date(),
+            updatedAt: new Date(),
+        });
+    return id;
 }

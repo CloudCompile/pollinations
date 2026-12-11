@@ -4,6 +4,7 @@ import { getLogger } from "@logtape/logtape";
 import { signSessionToken } from "@shared/auth/session-token.ts";
 import { user as userTable } from "@shared/db/better-auth.ts";
 import { ensureConfigured } from "@shared/logger.ts";
+import { createTestSession } from "@shared/test/fixtures/index.ts";
 import {
     createFetchMock,
     teardownFetchMock,
@@ -252,6 +253,7 @@ export const test = base.extend<Fixtures>({
             await signSessionToken({
                 secret: env.BETTER_AUTH_SECRET,
                 userId: user.id,
+                sessionId: await createTestSession(user.id),
             }),
         );
     },

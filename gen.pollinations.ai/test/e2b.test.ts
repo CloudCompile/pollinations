@@ -9,7 +9,11 @@ import { signSessionToken } from "@shared/auth/session-token.ts";
 import { getUserBalance } from "@shared/billing/balance.ts";
 import { apikey, user } from "@shared/db/better-auth.ts";
 import { sandboxKeep, sandboxPort } from "@shared/db/sandbox.ts";
-import { createTestApiKey, test } from "@shared/test/fixtures/index.ts";
+import {
+    createTestApiKey,
+    createTestSession,
+    test,
+} from "@shared/test/fixtures/index.ts";
 import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { afterEach, expect, vi } from "vitest";
@@ -883,6 +887,7 @@ test("a timeout over 10 minutes keeps the sandbox, paying 10 minutes at a time",
     const token = await signSessionToken({
         secret: env.BETTER_AUTH_SECRET,
         userId: owner.userId,
+        sessionId: await createTestSession(owner.userId),
     });
     expect((await createSandbox(token, { timeout: week })).status).toBe(201);
     expect((await keeps())[1]).toMatchObject({
@@ -1224,6 +1229,7 @@ test("the account owner's session token runs sandboxes without a key scope", asy
     const token = await signSessionToken({
         secret: env.BETTER_AUTH_SECRET,
         userId,
+        sessionId: await createTestSession(userId),
     });
 
     expect((await call(token, "/v2/sandboxes")).status).toBe(200);

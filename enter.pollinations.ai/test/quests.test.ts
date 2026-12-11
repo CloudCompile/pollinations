@@ -6,6 +6,7 @@ import {
     rewardKey,
 } from "@shared/billing/rewards.ts";
 import * as schema from "@shared/db/better-auth.ts";
+import { createTestSession } from "@shared/test/fixtures/index.ts";
 import { and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { expect, vi } from "vitest";
@@ -3395,6 +3396,7 @@ test("restricted accounts can earn and claim Setup rewards into their frozen Que
     const token = await signSessionToken({
         secret: env.BETTER_AUTH_SECRET,
         userId,
+        sessionId: await createTestSession(userId),
     });
     const headers = { Authorization: `Bearer ${token}` };
     const history = await SELF.fetch(

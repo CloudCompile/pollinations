@@ -94,6 +94,7 @@ import { DEFAULT_DECISION_MODEL } from "@shared/schemas/decisions.ts";
 import { encryptSecret } from "@shared/secret-encryption.ts";
 import {
     createTestApiKey,
+    createTestSession,
     createTestUser,
     test as fixtureTest,
 } from "@shared/test/fixtures/index.ts";
@@ -555,6 +556,7 @@ async function sessionAuthorization(userId: string): Promise<string> {
     return `Bearer ${await signSessionToken({
         secret: env.BETTER_AUTH_SECRET,
         userId,
+        sessionId: await createTestSession(userId),
     })}`;
 }
 
