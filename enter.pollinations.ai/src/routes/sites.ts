@@ -14,6 +14,7 @@ import type { AuthEnv } from "../middleware/auth.ts";
 import { limitAccountAction } from "../services/action-cooldown.ts";
 import {
     deleteSite,
+    isPlainSitePath,
     prepareInlineFiles,
     publishSite,
     startSiteUpload,
@@ -79,7 +80,11 @@ const ManifestSchema = z
     .record(
         z
             .string()
-            .regex(/^\/[^\s?#]*$/, "Paths start with / and have no spaces"),
+            .regex(/^\/[^\s?#]*$/, "Paths start with / and have no spaces")
+            .refine(
+                isPlainSitePath,
+                "Paths cannot contain an empty, `.` or `..` segment",
+            ),
         z.object({
             hash: z.string().regex(/^[0-9a-f]{32}$/),
             size: z
