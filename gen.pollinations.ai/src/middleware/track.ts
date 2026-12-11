@@ -484,6 +484,8 @@ export const track = (eventType: EventType) =>
                             servedCommunityEndpoint,
                             responseTracking.servedPrice,
                         ),
+                        communityEndpointOwnerId:
+                            servedCommunityEndpoint?.ownerUserId ?? null,
                     });
                     c.var.balance.apiKeyReservation = undefined;
                     // A settled hold is gone, so it needs no release below.
