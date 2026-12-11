@@ -138,3 +138,69 @@ export function isBlockedHostname(hostname: string): boolean {
     }
     return false;
 }
+
+const DNS_JSON_URL = "https://cloudflare-dns.com/dns-query";
+const DNS_LOOKUP_TIMEOUT_MS = 1500;
+/** The record types that could reach an address; both are asked. */
+const IPV4 = 1;
+const IPV6 = 28;
+
+/**
+ * Refuses a hostname that a public resolver answers with a private address.
+ *
+ * `isBlockedHostname` reads the string, so a name the caller controls passes it
+ * while resolving wherever its records say. Workers cannot resolve a name
+ * itself, so this asks a resolver over its JSON API. The platform already
+ * refuses private egress (`global_fetch_strictly_public`) and stays the
+ * enforcing layer; this rejects the registration that points a name at a
+ * private address instead of only leaning on that flag. When the resolver
+ * cannot answer, the value stands: an outage must not take model registration
+ * down, and the flag still holds.
+ */
+export async function assertPublicResolution(
+    hostname: string,
+    lookup: (hostname: string) => Promise<string[]> = resolveOverHttps,
+): Promise<void> {
+    const addresses = await lookup(hostname).catch(() => null);
+    if (addresses?.some(isPrivateAddress)) {
+        throw new Error("Endpoint URL cannot resolve to a private address");
+    }
+}
+
+async function resolveOverHttps(hostname: string): Promise<string[]> {
+    const ask = async (type: number) => {
+        const query = new URL(DNS_JSON_URL);
+        query.searchParams.set("name", hostname);
+        query.searchParams.set("type", String(type));
+        const response = await fetch(query, {
+            headers: { accept: "application/dns-json" },
+            redirect: "manual",
+            signal: AbortSignal.timeout(DNS_LOOKUP_TIMEOUT_MS),
+        });
+        if (!response.ok)
+            throw new Error(`DNS lookup answered ${response.status}`);
+        const body = (await response.json()) as {
+            Answer?: { type: number; data: string }[];
+        };
+        return (body.Answer ?? [])
+            .filter((answer) => answer.type === type)
+            .map((answer) => answer.data);
+    };
+    const answers = await Promise.all([ask(IPV4), ask(IPV6)]);
+    return answers.flat();
+}
+
+/** A resolved address the endpoint must not reach: loopback, private, or local. */
+function isPrivateAddress(address: string): boolean {
+    const host = address.toLowerCase().replace(/\.$/, "");
+    if (host.includes(":")) {
+        return (
+            host === "::" ||
+            host === "::1" ||
+            /^f[cd]/.test(host) ||
+            /^fe[89ab]/.test(host) ||
+            host.startsWith("::ffff:")
+        );
+    }
+    return isBlockedHostname(host);
+}
