@@ -134,7 +134,7 @@ test("a session token over its account allowance is refused before D1", async ()
     const token = await signSessionToken({
         secret: env.BETTER_AUTH_SECRET,
         userId: "flooding-account",
-        sessionId: await createTestSession("flooding-account"),
+        sessionId: "flooding-session",
     });
     for (const path of ["profile", "integrations"]) {
         const response = await worker.fetch(
@@ -180,7 +180,7 @@ test("without a signing secret a session token never spends an account's allowan
     const token = await signSessionToken({
         secret: String(undefined),
         userId: "someone-else",
-        sessionId: await createTestSession("someone-else"),
+        sessionId: "someone-elses-session",
     });
     await worker.fetch(
         new Request("http://localhost:3000/api/account/profile", {
