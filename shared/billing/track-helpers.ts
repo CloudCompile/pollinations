@@ -88,6 +88,8 @@ interface DeductionParams {
     /** The key can spend only from the Quest balance. */
     questPollenOnly?: boolean;
     communityModelReward?: CommunityModelRewardInput | null;
+    /** Owner of the community endpoint that served the attempt, if one did. */
+    communityEndpointOwnerId?: string | null;
     /** The served attempt's reserved funds; settling it is the payer debit. */
     walletHoldId?: string;
 }
@@ -192,6 +194,7 @@ export async function handleBalanceDeduction(params: DeductionParams): Promise<{
         modelPaidOnly,
         questPollenOnly,
         communityModelReward: communityModelRewardInput,
+        communityEndpointOwnerId,
         walletHoldId,
     } = params;
 
@@ -284,7 +287,16 @@ export async function handleBalanceDeduction(params: DeductionParams): Promise<{
     try {
         if (userId) {
             const deduction = walletHoldId
-                ? await settleHeldDebit(db, userId, walletHoldId, billedPrice)
+                ? await settleHeldDebit(
+                      db,
+                      userId,
+                      walletHoldId,
+                      billedPrice,
+                      Boolean(
+                          communityEndpointOwnerId &&
+                              communityEndpointOwnerId !== userId,
+                      ),
+                  )
                 : await deductUserBalance(
                       db,
                       userId,
@@ -542,14 +554,24 @@ async function settleHeldDebit(
     userId: string,
     holdId: string,
     amount: number,
+    capAtHeld: boolean,
 ): Promise<Awaited<ReturnType<typeof deductUserBalance>> | undefined> {
-    const settled = await settleWalletHold(db, userId, holdId, amount);
+    const settled = await settleWalletHold(
+        db,
+        userId,
+        holdId,
+        amount,
+        capAtHeld,
+    );
     if (!settled) return undefined;
     // Holds are estimates. An account that overruns them repeatedly, or by
-    // a lot, is the abuse signal.
+    // a lot, is the abuse signal. A third party's reported usage is capped at
+    // the hold, so what is left over is billed to nobody.
     if (amount > settled.held) {
         log.warn(
-            "Wallet hold of {held} overrun by user {userId}: charged {amount}",
+            capAtHeld
+                ? "Wallet hold of {held} overrun by a community endpoint for user {userId}: billed {held}, not {amount}"
+                : "Wallet hold of {held} overrun by user {userId}: charged {amount}",
             { userId, amount, held: settled.held },
         );
     }

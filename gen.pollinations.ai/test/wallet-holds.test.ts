@@ -1560,3 +1560,44 @@ describe("priced media and tools", () => {
         });
     });
 });
+
+describe("community endpoint overage", () => {
+    const reserve = async (userId: string, amount: number) => {
+        const id = `hold-${crypto.randomUUID()}`;
+        await reserveWalletHold(db, { id, userId, bucket: "pack", amount });
+        return id;
+    };
+
+    it("bills a third party's reported usage only up to the reservation", async () => {
+        const { userId } = await account({ pack: 10 });
+        const walletHoldId = await reserve(userId, 2);
+
+        const settled = await billing.handleBalanceDeduction({
+            db,
+            isBilledUsage: true,
+            totalPrice: 9,
+            userId,
+            walletHoldId,
+            communityEndpointOwnerId: "someone-else",
+        });
+
+        // The caller is told the real price; the publisher reported it.
+        expect(settled.billedPrice).toBe(9);
+        expect((await getUserBalance(db, userId)).packBalance).toBe(8);
+    });
+
+    it("still bills a first-party provider's full reported usage", async () => {
+        const { userId } = await account({ pack: 10 });
+        const walletHoldId = await reserve(userId, 2);
+
+        await billing.handleBalanceDeduction({
+            db,
+            isBilledUsage: true,
+            totalPrice: 9,
+            userId,
+            walletHoldId,
+        });
+
+        expect((await getUserBalance(db, userId)).packBalance).toBe(1);
+    });
+});

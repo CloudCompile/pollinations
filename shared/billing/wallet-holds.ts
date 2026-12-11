@@ -145,6 +145,12 @@ export async function settleWalletHold(
     userId: string,
     id: string,
     actual: number,
+    /**
+     * Charge at most what the request reserved. Set when the usage being billed
+     * was reported by a third party: the hold is what the caller agreed to for
+     * this request, so a bigger number is not evidence they owe it.
+     */
+    capAtHeld = false,
 ): Promise<
     | {
           bucket: HoldBucket;
@@ -160,10 +166,13 @@ export async function settleWalletHold(
     const hold = (column: "bucket" | "amount") =>
         sql`SELECT ${sql.raw(column)} FROM wallet_hold
             WHERE id = ${id} AND user_id = ${userId}`;
+    const charged = capAtHeld
+        ? sql`MIN(${actual}, (${hold("amount")}))`
+        : sql`${actual}`;
     const debit = (
         bucket: HoldBucket,
     ) => sql`CASE WHEN (${hold("bucket")}) = ${bucket}
-        THEN ROUND(COALESCE(${balanceColumn[bucket]}, 0) - ${actual}, ${POLLEN_BILLING_PRECISION})
+        THEN ROUND(COALESCE(${balanceColumn[bucket]}, 0) - ${charged}, ${POLLEN_BILLING_PRECISION})
         ELSE ${balanceColumn[bucket]} END`;
     const [debited] = await db.batch([
         db
